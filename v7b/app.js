@@ -607,6 +607,7 @@
   var bus = {}, buffers = {}, loops = {};
   var muted = false;
   var wantAmbience = false;   // getippt, aber Musik evtl. noch nicht fertig geladen
+  var audioPrimed = false;
   // iOS 17+: Web Audio auch bei Lautlos-Schalter hoerbar, wie die Sprachnachricht
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   if (actx) {
@@ -675,10 +676,43 @@
   function voiceOn() { return !voice.paused && !voice.ended; }
   function startAmbience() {
     wantAmbience = true;
+    if (!actx) return;
+    // Start nur bei laufendem Kontext. Sonst merkt sich iOS den Tipp nicht,
+    // und ein spaeteres start() aus der Lade-Animation bleibt stumm.
+    if (actx.state !== 'running') {
+      var resumed = actx.resume();
+      if (resumed && resumed.then) {
+        resumed.then(function () {
+          if (wantAmbience && actx.state === 'running') startAmbience();
+        }).catch(function () {});
+      }
+      return;
+    }
     if (!loops.musik) startLoop('musik', 'music');
     if (!loops.atmo) startLoop('atmo', 'atmo');
     ramp(bus.music, voiceOn() ? VOL.musicDucked : VOL.music, 6);
     ramp(bus.atmo, voiceOn() ? VOL.atmoDucked : VOL.atmo, 4);
+  }
+  // Im Tipp selbst: Kontext aufwecken und ein kurzes stummes Buffer abspielen,
+  // damit die Musik auch starten darf, wenn die Datei erst danach fertig ist.
+  function primeAudio() {
+    if (!actx) return;
+    try {
+      var resumed = actx.resume();
+      if (resumed && resumed.catch) resumed.catch(function () {});
+    } catch (e) {}
+    if (!audioPrimed) {
+      audioPrimed = true;
+      try {
+        var frames = Math.max(1, Math.floor((actx.sampleRate || 44100) * 0.05));
+        var silence = actx.createBuffer(1, frames, actx.sampleRate || 44100);
+        var src = actx.createBufferSource();
+        src.buffer = silence;
+        src.connect(bus.master);
+        src.start(0);
+      } catch (e) {}
+    }
+    startAmbience();
   }
   function duck(on) {
     if (!actx || !loops.musik) return;
@@ -787,13 +821,13 @@
     if (phase !== 'day' || taplayer.classList.contains('is-hidden')) return;
     if (!load.open) {
       // Frueh getippt: Ton jetzt im Tap freischalten (iOS), Karte startet von selbst, sobald alles geladen ist
-      if (!load.wantOpen) { load.wantOpen = true; unlockVoice(); if (actx) actx.resume(); }
+      if (!load.wantOpen) { load.wantOpen = true; unlockVoice(); primeAudio(); }
       return;
     }
     taplayer.classList.add('is-hidden');
     stage.classList.remove('is-pressed');
     unlockVoice();
-    if (actx) { actx.resume(); startAmbience(); }
+    primeAudio();
     soundBtn.hidden = false;
     soundBtn.classList.add('is-visible');
     // Die Tueren schwingen auf, dahinter setzt die Feder schon an
