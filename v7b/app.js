@@ -46,6 +46,16 @@
   var card = document.getElementById('card');
   var cardWrap = document.getElementById('cardWrap');
   var voice = document.getElementById('voice');
+  // Eigene Aufnahme aus echotag (?audio=). Ohne Parameter bleibt nachricht.mp3.
+  // Nur https oder dieselbe Origin, damit ein fremdes Schema die Karte nicht umbiegt.
+  (function () {
+    var raw = (qs.get('audio') || '').trim();
+    if (!raw) return;
+    try {
+      var url = new URL(raw, location.href);
+      if (url.protocol === 'https:' || url.origin === location.origin) voice.src = url.href;
+    } catch (e) {}
+  })();
   var playBtn = document.getElementById('playBtn');
   var iconPlay = document.getElementById('iconPlay');
   var iconPause = document.getElementById('iconPause');
