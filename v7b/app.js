@@ -8,7 +8,7 @@
   'use strict';
 
   var CONFIG = {
-    giftUrl: ''        // Ziel fuer "Selbst eine EchoTag-Karte verschenken" (leer = Platzhalter)
+    giftUrl: 'https://echotag.io/'
   };
 
   var T = {
